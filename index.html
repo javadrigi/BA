@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>برداشت کالبدی طرح جامع بردسکن</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root{
+    --ink:#22262a;
+    --paper:#f5f2ea;
+    --card:#ffffff;
+    --line:#e1dbc9;
+    --brick:#a3462f;
+    --brick-soft:#f3ddd4;
+    --asphalt:#37536b;
+    --asphalt-soft:#dbe4ea;
+    --amber:#c07f22;
+    --amber-soft:#f4e6cd;
+    --danger:#a13636;
+    --muted:#7a7266;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0; background:var(--paper); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,Arial,sans-serif;
+    direction:rtl; overscroll-behavior:none; user-select:none;
+  }
+  #app{display:flex; flex-direction:column; height:100vh; height:100dvh;}
+
+  /* ---------- storage warning banner ---------- */
+  #storageWarning{
+    display:none; background:#5c3a1e; color:#fff; font-size:11.5px; line-height:1.7;
+    padding:8px 12px; text-align:center; flex-shrink:0;
+  }
+  #storageWarning b{display:block; font-size:12.5px; margin-bottom:2px;}
+
+  /* ---------- header ---------- */
+  header{
+    padding:calc(10px + var(--safe-top)) 14px 10px;
+    background:var(--ink); color:var(--paper);
+    display:flex; align-items:center; gap:10px; flex-shrink:0;
+  }
+  header h1{font-size:15px; margin:0; font-weight:700; flex:1;}
+  .counts{display:flex; gap:6px; font-size:11px;}
+  .pill{padding:3px 8px; border-radius:20px; font-weight:700; white-space:nowrap;}
+  .pill.brick{background:var(--brick); color:#fff;}
+  .pill.asphalt{background:var(--asphalt); color:#fff;}
+  .icon-btn{
+    width:34px; height:34px; border-radius:10px; border:1px solid rgba(255,255,255,.25);
+    background:rgba(255,255,255,.08); color:#fff; font-size:16px; display:flex;
+    align-items:center; justify-content:center; flex-shrink:0; cursor:pointer;
+  }
+
+  /* ---------- map ---------- */
+  #mapWrap{position:relative; flex-shrink:0; height:42vh; min-height:220px; background:#dcd6c4; overflow:hidden; border-bottom:2px solid var(--line);}
+  #map{width:100%; height:100%; background:#dcd6c4;}
+  .leaflet-control-attribution{font-size:9px !important;}
+  .map-controls{position:absolute; left:8px; bottom:8px; display:flex; flex-direction:column; gap:6px; z-index:500;}
+  .map-btn{
+    width:36px; height:36px; border-radius:10px; border:1px solid var(--line); background:var(--card);
+    color:var(--ink); font-size:15px; box-shadow:0 1px 3px rgba(0,0,0,.15); display:flex; align-items:center; justify-content:center; cursor:pointer;
+  }
+  .map-btn:active{transform:scale(.94);}
+  .map-legend{position:absolute; top:8px; right:8px; background:rgba(255,255,255,.92); border:1px solid var(--line);
+    border-radius:10px; padding:6px 9px; font-size:11px; display:flex; gap:10px; z-index:500;}
+  .legend-item{display:flex; align-items:center; gap:4px;}
+  .dot{width:9px; height:9px; border-radius:50%; display:inline-block;}
+  .dot.brick{background:var(--brick);} .dot.asphalt{background:var(--asphalt);} .dot.me{background:#1a73e8; box-shadow:0 0 0 3px rgba(26,115,232,.25);}
+  .map-hint{position:absolute; bottom:8px; right:8px; font-size:10px; color:var(--muted); background:rgba(255,255,255,.9);
+    padding:4px 7px; border-radius:8px; border:1px solid var(--line); max-width:56%; z-index:500; line-height:1.5;}
+
+  /* ---------- action bar ---------- */
+  .action-bar{display:flex; gap:8px; padding:10px 12px; flex-shrink:0; background:var(--paper);}
+  .add-btn{
+    flex:1; display:flex; align-items:center; justify-content:center; gap:6px;
+    padding:13px 8px; border-radius:14px; border:none; font-size:14.5px; font-weight:800; color:#fff; cursor:pointer;
+  }
+  .add-btn.brick{background:var(--brick);}
+  .add-btn.asphalt{background:var(--asphalt);}
+  .add-btn:active{filter:brightness(.92);}
+  .add-btn .plus{font-size:18px; line-height:1;}
+
+  /* ---------- list ---------- */
+  .tabs{display:flex; gap:6px; padding:0 12px 8px; flex-shrink:0;}
+  .tab{flex:1; text-align:center; padding:8px; border-radius:10px; background:var(--card); border:1px solid var(--line); font-size:12.5px; font-weight:700; color:var(--muted); cursor:pointer;}
+  .tab.active.brick{background:var(--brick-soft); color:var(--brick); border-color:var(--brick);}
+  .tab.active.asphalt{background:var(--asphalt-soft); color:var(--asphalt); border-color:var(--asphalt);}
+  #list{flex:1; overflow-y:auto; padding:0 12px calc(16px + var(--safe-bottom));}
+  .empty{text-align:center; color:var(--muted); font-size:13px; padding:40px 20px; line-height:2;}
+  .rec{
+    display:flex; align-items:center; gap:10px; background:var(--card); border:1px solid var(--line);
+    border-radius:12px; padding:10px 12px; margin-bottom:8px; cursor:pointer;
+  }
+  .rec .stripe{width:5px; align-self:stretch; border-radius:4px; flex-shrink:0;}
+  .rec .stripe.brick{background:var(--brick);} .rec .stripe.asphalt{background:var(--asphalt);}
+  .rec .body{flex:1; min-width:0;}
+  .rec .title{font-size:13.5px; font-weight:800;}
+  .rec .sub{font-size:11.5px; color:var(--muted); margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .rec .meta{font-size:10px; color:var(--muted); margin-top:3px;}
+  .rec .del{width:30px; height:30px; border-radius:8px; border:1px solid var(--line); background:var(--paper); color:var(--danger); font-size:14px; flex-shrink:0; cursor:pointer;}
+
+  /* ---------- modal ---------- */
+  .sheet-bg{position:fixed; inset:0; background:rgba(20,18,14,.45); z-index:1050; display:none;}
+  .sheet-bg.open{display:block;}
+  .sheet{
+    position:fixed; inset:0; background:var(--paper); z-index:1051; display:none; flex-direction:column;
+    transform:translateY(100%); transition:transform .18s ease-out;
+  }
+  .sheet.open{display:flex; transform:translateY(0);}
+  .sheet-head{
+    display:flex; align-items:center; gap:10px; padding:calc(12px + var(--safe-top)) 14px 12px;
+    color:#fff; flex-shrink:0;
+  }
+  .sheet-head.brick{background:var(--brick);}
+  .sheet-head.asphalt{background:var(--asphalt);}
+  .sheet-head h2{font-size:15px; margin:0; flex:1; font-weight:800;}
+  .sheet-head .x{width:30px; height:30px; border-radius:9px; background:rgba(255,255,255,.18); border:none; color:#fff; font-size:15px; cursor:pointer;}
+  .loc-bar{display:flex; align-items:center; gap:8px; padding:9px 14px; background:rgba(0,0,0,.12); color:#fff; font-size:11.5px;}
+  .loc-bar button{margin-right:auto; background:rgba(255,255,255,.2); border:none; color:#fff; padding:5px 10px; border-radius:8px; font-size:11px; cursor:pointer;}
+  .sheet-form{flex:1; overflow-y:auto; padding:14px; padding-bottom:100px;}
+  .field{margin-bottom:16px;}
+  .field label{display:block; font-size:12.5px; font-weight:700; margin-bottom:6px; color:var(--ink);}
+  .field label .req{color:var(--danger);}
+  .field input[type=text], .field input[type=number], .field textarea{
+    width:100%; padding:11px 12px; border-radius:10px; border:1.5px solid var(--line); background:var(--card);
+    font-size:14.5px; font-family:inherit; color:var(--ink);
+  }
+  .field textarea{resize:none; min-height:60px;}
+  .chips{display:flex; flex-wrap:wrap; gap:6px;}
+  .chip{
+    padding:8px 12px; border-radius:20px; border:1.5px solid var(--line); background:var(--card);
+    font-size:12.5px; color:var(--ink); font-weight:600; cursor:pointer; transition:all 0.2s ease;
+  }
+  .chip.chip-active{
+    background:#162437 !important;
+    border-color:#162437 !important;
+    color:#ffffff !important;
+    font-weight:700;
+}
+  .checkbox-label{display:flex; align-items:center; gap:8px; font-size:13px; font-weight:700; cursor:pointer; background:var(--card); padding:10px; border-radius:10px; border:1.5px solid var(--line); width:fit-content;}
+  .checkbox-label input{width:18px; height:18px; accent-color:var(--brick);}
+
+  .floor-grid{display:grid; grid-template-columns:1fr 1fr; gap:8px;}
+  .floor-item{position:relative;}
+  .floor-item .fl{font-size:10.5px; color:var(--muted); margin-bottom:3px; display:block;}
+  .floor-item input{width:100%; padding:9px 10px; border-radius:9px; border:1.5px solid var(--line); font-size:13px; font-family:inherit;}
+  .ac-list{
+    position:absolute; top:100%; right:0; left:0; background:var(--card); border:1.5px solid var(--line);
+    border-radius:9px; margin-top:3px; z-index:5; max-height:150px; overflow-y:auto; box-shadow:0 4px 10px rgba(0,0,0,.12); display:none;
+  }
+  .ac-list.open{display:block;}
+  .ac-list button{display:block; width:100%; text-align:right; padding:8px 10px; border:none; background:none; font-size:12.5px; border-bottom:1px solid var(--line); font-family:inherit;}
+  .ac-list button:last-child{border-bottom:none;}
+
+  /* photo field */
+  .photo-btn{display:flex; align-items:center; justify-content:center; gap:6px; padding:10px 14px; border-radius:10px; border:1.5px dashed var(--line); background:var(--card); font-size:13px; font-weight:700; color:var(--ink); width:100%; cursor:pointer;}
+  .photo-list{margin-top:8px; display:flex; flex-direction:column; gap:6px;}
+  .photo-chip{display:flex; align-items:center; gap:8px; background:var(--card); border:1px solid var(--line); border-radius:9px; padding:7px 10px; font-size:11.5px;}
+  .photo-chip .info{flex:1; color:var(--muted);}
+  .photo-chip button{background:none; border:none; color:var(--danger); font-size:13px; cursor:pointer;}
+  .photo-note{font-size:10.5px; color:var(--muted); margin-top:6px; line-height:1.7;}
+
+  .sheet-foot{
+    position:fixed; bottom:0; left:0; right:0; z-index:1052; display:flex; gap:8px;
+    padding:10px 14px calc(10px + var(--safe-bottom)); background:var(--paper); border-top:1px solid var(--line);
+  }
+  .btn{flex:1; padding:13px; border-radius:12px; border:none; font-size:14px; font-weight:800; cursor:pointer;}
+  .btn.ghost{background:var(--card); border:1.5px solid var(--line); color:var(--muted);}
+  .btn.save.brick{background:var(--brick); color:#fff;}
+  .btn.save.asphalt{background:var(--asphalt); color:#fff;}
+
+  /* settings sheet */
+  .settings-list{padding:6px 0;}
+  .settings-item{display:flex; align-items:center; gap:10px; padding:14px; border-bottom:1px solid var(--line); font-size:13.5px; font-weight:700; cursor:pointer;}
+  .settings-item.danger{color:var(--danger);}
+
+  /* toast */
+  #toast{position:fixed; bottom:calc(14px + var(--safe-bottom)); left:50%; transform:translateX(-50%);
+    background:var(--ink); color:#fff; padding:10px 16px; border-radius:20px; font-size:12.5px; z-index:9999;
+    opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; max-width:88%; text-align:center;}
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(-4px);}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="storageWarning">
+    <b>⚠️ حافظهٔ دائمی روی این صفحه در دسترس نیست</b>
+    برای ذخیره واقعی و آفلاین روی گوشی، این فایل HTML را مستقیم در مرورگر گوشی باز کنید.
+  </div>
+
+  <header>
+    <button class="icon-btn" id="menuBtn">⋮</button>
+    <h1>برداشت کالبدی طرح جامع بردسکن</h1>
+    <div class="counts">
+      <span class="pill brick" id="cntParcel">۰ قطعه</span>
+      <span class="pill asphalt" id="cntStreet">۰ معبر</span>
+    </div>
+  </header>
+
+  <div id="mapWrap">
+    <div id="map"></div>
+    <div class="map-legend">
+      <span class="legend-item"><span class="dot brick"></span>قطعه</span>
+      <span class="legend-item"><span class="dot asphalt"></span>معبر</span>
+      <span class="legend-item"><span class="dot me"></span>من</span>
+    </div>
+    <div class="map-controls">
+      <button class="map-btn" id="zoomIn" title="بزرگنمایی">+</button>
+      <button class="map-btn" id="zoomOut" title="کوچکنمایی">−</button>
+      <button class="map-btn" id="fitBtn" title="دیدن کل نقاط">⛶</button>
+      <button class="map-btn" id="locateBtn" title="موقعیت من">◎</button>
+      <button class="map-btn" id="geojsonCheckBtn" title="نمایش/بررسی لایه GeoJSON">📍</button>
+      <button class="map-btn" id="geojsonBtn" title="افزودن GeoJSON">🗂</button>
+    </div>
+    <div class="map-hint">نقشه بیس OpenStreetMap - ثبت فرم‌ها کاملاً آفلاین کار می‌کند</div>
+    <input type="file" id="geojsonInput" accept=".geojson,.json,application/geo+json,application/json" style="display:none">
+  </div>
+
+  <div class="action-bar">
+    <button class="add-btn brick" id="addParcel"><span class="plus">＋</span> قطعه جدید</button>
+    <button class="add-btn asphalt" id="addStreet"><span class="plus">＋</span> معبر جدید</button>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active brick" id="tabParcel">قطعات (۰)</button>
+    <button class="tab asphalt" id="tabStreet">معابر (۰)</button>
+  </div>
+
+  <div id="list"></div>
+</div>
+
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet" id="sheet">
+  <div class="sheet-head" id="sheetHead">
+    <h2 id="sheetTitle">قطعه جدید</h2>
+    <button class="x" id="sheetClose">✕</button>
+  </div>
+  <div class="loc-bar" id="locBar">
+    <span id="locStatus">📍 در حال دریافت موقعیت…</span>
+    <button id="locRefresh">به‌روزرسانی</button>
+  </div>
+  <div class="sheet-form" id="sheetForm"></div>
+  <div class="sheet-foot">
+    <button class="btn ghost" id="cancelBtn">انصراف</button>
+    <button class="btn save" id="saveBtn">ثبت نهایی</button>
+  </div>
+</div>
+
+<div class="sheet-bg" id="settingsBg"></div>
+<div class="sheet" id="settingsSheet" style="max-width:420px; right:0; left:auto; width:86%;">
+  <div class="sheet-head" style="background:var(--ink);">
+    <h2>تنظیمات و خروجی</h2>
+    <button class="x" id="settingsClose">✕</button>
+  </div>
+  <div class="settings-list">
+    <div class="settings-item" id="exportParcelCsv">⬇️ خروجی CSV قطعات</div>
+    <div class="settings-item" id="exportStreetCsv">⬇️ خروجی CSV معابر</div>
+    <div class="settings-item danger" id="clearAllBtn">🗑 پاک‌کردن همه اطلاعات این دستگاه</div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+(function(){
+"use strict";
+
+/* ================= Storage ================= */
+var memFallback = {};
+var idbReady = false;
+var _dbPromise = null;
+function idbOpen(){
+  if(_dbPromise) return _dbPromise;
+  _dbPromise = new Promise(function(resolve,reject){
+    if(!window.indexedDB){ reject(new Error("no-idb")); return; }
+    var req = indexedDB.open("fieldSurveyDB", 1);
+    req.onupgradeneeded = function(e){
+      var db = e.target.result;
+      if(!db.objectStoreNames.contains("kv")){ db.createObjectStore("kv", {keyPath:"key"}); }
+    };
+    req.onsuccess = function(e){ idbReady = true; resolve(e.target.result); };
+    req.onerror = function(){ reject(req.error); };
+  });
+  return _dbPromise;
+}
+async function stSet(key,val){
+  try{
+    var db = await idbOpen();
+    await new Promise(function(resolve,reject){
+      var tx = db.transaction("kv","readwrite");
+      tx.objectStore("kv").put({key:key, value:val});
+      tx.oncomplete = resolve; tx.onerror = function(){reject(tx.error);};
+    });
+  }catch(e){ memFallback[key] = val; }
+}
+async function stGet(key){
+  try{
+    var db = await idbOpen();
+    return await new Promise(function(resolve,reject){
+      var tx = db.transaction("kv","readonly");
+      var req = tx.objectStore("kv").get(key);
+      req.onsuccess = function(){ resolve(req.result ? req.result.value : null); };
+      req.onerror = function(){ reject(req.error); };
+    });
+  }catch(e){ return memFallback[key] !== undefined ? memFallback[key] : null; }
+}
+async function stDel(key){
+  try{
+    var db = await idbOpen();
+    await new Promise(function(resolve,reject){
+      var tx = db.transaction("kv","readwrite");
+      tx.objectStore("kv").delete(key);
+      tx.oncomplete = resolve; tx.onerror = function(){reject(tx.error);};
+    });
+  }catch(e){ delete memFallback[key]; }
+}
+async function stListPrefix(prefix){
+  try{
+    var db = await idbOpen();
+    return await new Promise(function(resolve,reject){
+      var tx = db.transaction("kv","readonly");
+      var store = tx.objectStore("kv");
+      var range = IDBKeyRange.bound(prefix, prefix+"\uffff");
+      var req = (store.openKeyCursor || store.openCursor).call(store, range);
+      var keys = [];
+      req.onsuccess = function(e){
+        var cur = e.target.result;
+        if(cur){ keys.push(cur.key); cur.continue(); } else { resolve(keys); }
+      };
+      req.onerror = function(){ reject(req.error); };
+    });
+  }catch(e){ return Object.keys(memFallback).filter(function(k){return k.indexOf(prefix)===0;}); }
+}
+
+/* ================= State ================= */
+var state = {
+  parcels: [], streets: [],
+  lastMapNumber: "", lastParcelNumeric: null,
+  dict: {}, currentLoc: null,
+  activeTab: "parcel", editing: null, formData: {}, formLoc: null
+};
+
+/* گزینه‌های طبقات واقعی و اصلاح شده */
+var FLOOR_OPTIONS = ["0", "1", "2", "3", "4", "5", "6", "7 و بیشتر"];
+var UNIT_OPTIONS = ["0","1","2","3","4","5","6-10","11-20","21-50","50+"];
+
+var SEED_WORDS = [
+  "مسکونی","مسکونی خالی","خالی","بایر","تخریبی","درحال ساخت","مخروبه",
+  "تجاری","سوپرمارکت","بقالی","نانوایی","قصابی","میوه و تره‌بار","لبنیاتی","آرایشگاه مردانه","آرایشگاه زنانه",
+  "خشکشویی","کافی‌شاپ","رستوران","ساندویچی","فست‌فود","آبمیوه‌فروشی","فروشگاه پوشاک","فروشگاه کفش",
+  "لوازم‌التحریر","کتابفروشی","طلافروشی","موبایل‌فروشی","لوازم خانگی","مبل‌فروشی","گل‌فروشی","عطاری",
+  "داروخانه","عینک‌فروشی","لوازم یدکی خودرو","تعمیرگاه خودرو","لاستیک‌فروشی","کارواش","پارکینگ عمومی","پارکینگ خصوصی","انبار",
+  "اداری","دفتر وکالت","دفتر مهندسی","دفتر بیمه","بانک","صرافی","دفتر پست","دفتر ازدواج","دفتر پیشخوان دولت",
+  "دفتر اسناد رسمی","شهرداری","اداره برق","اداره آب","اداره گاز","اداره مخابرات","کلانتری","آتش‌نشانی",
+  "صنعتی","کارگاهی","جوشکاری","نجاری","آهنگری","تراشکاری","نقاشی ساختمان","تعمیرگاه لوازم خانگی","باتری‌سازی","چاپخانه","آلومینیوم‌سازی",
+  "آموزشی","مهدکودک","دبستان دوره اول","دبستان دوره دوم","دوره اول متوسطه","دوره دوم متوسطه","هنرستان",
+  "آموزشگاه زبان","آموزشگاه فنی‌وحرفه‌ای","دانشگاه","کتابخانه",
+  "درمانی","مطب پزشک","درمانگاه","بیمارستان","آزمایشگاه تشخیص طبی","کلینیک دندانپزشکی","دامپزشکی",
+  "مذهبی","مسجد","حسینیه","تکیه","امامزاده","کلیسا",
+  "ورزشی","باشگاه ورزشی","استخر","زمین ورزشی","پارک","تفریحی","سینما","فرهنگسرا"
+];
+
+/* ================= Field Configs ================= */
+var PARCEL_FIELDS = [
+  {key:"mapNumber", label:"شماره نقشه", type:"number", required:true},
+  {key:"parcelCode", label:"کد قطعه (پلاک)", type:"text", required:true},
+  {key:"hasBasement", label:"دارای زیرزمین", type:"checkbox"},
+  {key:"floors", label:"تعداد طبقات", type:"chips", options:FLOOR_OPTIONS},
+  {key:"units", label:"تعداد واحد مسکونی", type:"chips", options:UNIT_OPTIONS},
+  {key:"activity", label:"فعالیت به تفکیک طبقه", type:"floorActivity"},
+  {key:"scale", label:"مقیاس عملکرد", type:"chips", options:["فراشهری","شهری","حوزه","منطقه‌ای","ناحیه‌ای","محله‌ای"]},
+  {key:"buildingType", label:"دارای بنای", type:"chips", options:["بسیار قدیمی", "نوساز"]},
+  {key:"age", label:"قدمت", type:"chips", options:["۰ تا ۱۰ سال","۱۱ تا ۳۰ سال","۳۱ سال به بالا"]},
+  {key:"quality", label:"کیفیت", type:"chips", options:["درحال ساخت","نوساز","قابل قبول","مرمتی","تخریبی","مخروبه","واجد ارزش، لازم به نگهداری","ثبت‌شده میراث"]},
+  {key:"structure", label:"وضعیت سازه", type:"chips", options:["بادوام (بتنی، فلزی)","نیمه‌بادوام (آجر و آهن)","بی‌دوام (خشت‌وگل و...)"]},
+  {key:"facade", label:"نما", type:"chips", options:["آجرنما","سنگ پلاک","شیشه","سیمان","پنل آلومینیومی","فاقد نما","سایر"]},
+  {key:"ownership", label:"مالکیت", type:"chips", options:["عمومی","خصوصی","وقفی","دولتی","سایر"]},
+  {key:"pilot", label:"پیلوت", type:"chips", options:["ندارد","دارد"]},
+  {key:"photos", label:"عکس‌ها", type:"photo"},
+  {key:"notes", label:"توضیحات", type:"textarea"}
+];
+var FLOOR_KEYS = [
+  {k:"basement", label:"زیرزمین"}, {k:"ground", label:"همکف"},
+  {k:"f1", label:"طبقه اول"}, {k:"f2", label:"طبقه دوم"},
+  {k:"f3", label:"طبقه سوم"}, {k:"upper", label:"بالاتر"}
+];
+var STREET_FIELDS = [
+  {key:"streetNumber", label:"شماره معبر", type:"text"},
+  {key:"name", label:"نام", type:"text"},
+  {key:"functionType", label:"نوع عملکرد", type:"chips", options:["سواره‌رو","پیاده‌رو","میدان","رفوژ"]},
+  {key:"hierarchy", label:"سلسله‌مراتب", type:"chips", options:["آزادراه","بزرگراه","شریانی درجه ۱","شریانی درجه ۲","جمع و پخش‌کننده","دسترسی محلی"]},
+  {key:"coverage", label:"وضعیت پوشش", type:"chips", options:["دارای پوشش","فاقد پوشش"]},
+  {key:"direction", label:"جهت حرکت", type:"chips", options:["شمال به جنوب","جنوب به شمال","شرق به غرب","غرب به شرق"]},
+  {key:"oneway", label:"وضعیت", type:"chips", options:["یک‌طرفه","دوطرفه"]},
+  {key:"width", label:"عرض (متر)", type:"number"},
+  {key:"lanes", label:"تعداد خط", type:"number"},
+  {key:"border", label:"مرز سواره‌رو و پیاده‌رو", type:"chips", options:["جوی عریض + درخت","باغچه","کانیوو","جوی سرباز","جوی سرپوشیده","فاقد مرز"]},
+  {key:"photos", label:"عکس‌ها", type:"photo"},
+  {key:"notes", label:"توضیحات", type:"textarea"}
+];
+
+/* ================= Toast ================= */
+var toastTimer=null;
+function toast(msg){
+  var t=document.getElementById("toast");
+  t.textContent=msg; t.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){ t.classList.remove("show"); }, 2800);
+}
+
+/* ================= Load Data ================= */
+async function loadAll(){
+  var pKeys = await stListPrefix("parcel:");
+  var sKeys = await stListPrefix("street:");
+  var pArr = await Promise.all(pKeys.map(function(k){return stGet(k);}));
+  var sArr = await Promise.all(sKeys.map(function(k){return stGet(k);}));
+  state.parcels = pArr.filter(Boolean).sort(function(a,b){return b.ts-a.ts;});
+  state.streets = sArr.filter(Boolean).sort(function(a,b){return b.ts-a.ts;});
+  state.lastMapNumber = (await stGet("meta:lastMapNumber")) || "";
+  state.lastParcelNumeric = await stGet("meta:lastParcelNumeric");
+  var d = await stGet("meta:dict");
+  if(d){ state.dict = d; }
+  else { SEED_WORDS.forEach(function(w){state.dict[w]=1;}); stSet("meta:dict", state.dict); }
+
+  if(!idbReady && window.indexedDB){
+    try{ await idbOpen(); }catch(e){}
+  }
+  if(!idbReady){ document.getElementById("storageWarning").style.display="block"; }
+
+  var savedGeo = await stGet("meta:customGeojson");
+  if(savedGeo){ try{ addGeojsonLayer(JSON.parse(savedGeo)); }catch(e){} }
+
+  renderCounts(); renderList(); refreshMapMarkers();
+}
+
+/* ================= Geolocation (اصلاح‌شده کاملا مقاوم برای گوشی) ================= */
+function getLocation(highAcc){
+  return new Promise(function(resolve){
+    if(!navigator.geolocation){ resolve(null); return; }
+    
+    var isResolved = false;
+    var timer = setTimeout(function(){
+      if(!isResolved){
+        // اگر تا ۸ ثانیه پاسخ نیامد مجددا با دقت نرمال تلاش کن
+        navigator.geolocation.getCurrentPosition(
+          function(pos){
+            if(!isResolved){
+              isResolved = true;
+              resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy });
+            }
+          },
+          function(){ if(!isResolved){ isResolved = true; resolve(null); } },
+          { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
+        );
+      }
+    }, 6000);
+
+    navigator.geolocation.getCurrentPosition(
+      function(pos){
+        if(!isResolved){
+          isResolved = true;
+          clearTimeout(timer);
+          resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude, acc: pos.coords.accuracy });
+        }
+      },
+      function(err){
+        if(!isResolved){
+          // سوئیچ به حالت دوم با دقت معمولی در صورت بروز خطا در حالت High Accuracy
+          navigator.geolocation.getCurrentPosition(
+            function(pos2){
+              if(!isResolved){
+                isResolved = true;
+                clearTimeout(timer);
+                resolve({ lat: pos2.coords.latitude, lng: pos2.coords.longitude, acc: pos2.coords.accuracy });
+              }
+            },
+            function(){
+              if(!isResolved){
+                isResolved = true;
+                clearTimeout(timer);
+                resolve(null);
+              }
+            },
+            { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
+          );
+        }
+      },
+      { enableHighAccuracy: (highAcc !== undefined) ? highAcc : true, timeout: 10000, maximumAge: 0 }
+    );
+  });
+}
+
+/* ================= Map Setup ================= */
+var CENTER_LAT = 35.262294;
+var CENTER_LON = 57.969790;
+
+var map = L.map("map", {zoomControl:false, attributionControl:true}).setView([CENTER_LAT, CENTER_LON], 14);
+
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom:19, attribution:"&copy; OpenStreetMap contributors"
+}).addTo(map);
+
+var parcelLayer = L.layerGroup().addTo(map);
+var streetLayer = L.layerGroup().addTo(map);
+var meLayer = L.layerGroup().addTo(map);
+var geojsonLayer = null;
+
+function refreshMapMarkers(){
+  parcelLayer.clearLayers(); streetLayer.clearLayers();
+  state.parcels.forEach(function(r){
+    if(!r.loc) return;
+    L.circleMarker([r.loc.lat, r.loc.lng], {radius:7, color:"#fff", weight:2, fillColor:"#a3462f", fillOpacity:1})
+      .addTo(parcelLayer)
+      .bindTooltip("قطعه " + (r.data.parcelCode||""))
+      .on("click", function(){ openForm("parcel", r); });
+  });
+  state.streets.forEach(function(r){
+    if(!r.loc) return;
+    L.circleMarker([r.loc.lat, r.loc.lng], {radius:7, color:"#fff", weight:2, fillColor:"#37536b", fillOpacity:1})
+      .addTo(streetLayer)
+      .bindTooltip("معبر " + (r.data.streetNumber||""))
+      .on("click", function(){ openForm("street", r); });
+  });
+}
+function updateMeMarker(loc){
+  meLayer.clearLayers();
+  L.circleMarker([loc.lat, loc.lng], {radius:9, color:"#1a73e8", weight:2, fillColor:"#1a73e8", fillOpacity:.3}).addTo(meLayer);
+  L.circleMarker([loc.lat, loc.lng], {radius:4, color:"#1a73e8", weight:1, fillColor:"#1a73e8", fillOpacity:1}).addTo(meLayer);
+}
+function fitAll(){
+  var latlngs = [];
+  state.parcels.forEach(function(r){ if(r.loc) latlngs.push([r.loc.lat,r.loc.lng]); });
+  state.streets.forEach(function(r){ if(r.loc) latlngs.push([r.loc.lat,r.loc.lng]); });
+  if(state.currentLoc) latlngs.push([state.currentLoc.lat, state.currentLoc.lng]);
+  if(latlngs.length===0){ map.setView([CENTER_LAT, CENTER_LON], 14); return; }
+  if(latlngs.length===1){ map.setView(latlngs[0], 16); return; }
+  map.fitBounds(L.latLngBounds(latlngs).pad(0.25));
+}
+function addGeojsonLayer(geojsonData){
+  if(geojsonLayer){ map.removeLayer(geojsonLayer); }
+  geojsonLayer = L.geoJSON(geojsonData, {
+    style:{color:"#c07f22", weight:2.5, fillColor:"#ffd166", fillOpacity:.2},
+    pointToLayer:function(f,latlng){ return L.circleMarker(latlng,{radius:5, color:"#c07f22", weight:2, fillOpacity:.5}); }
+  }).addTo(map);
+}
+
+document.getElementById("zoomIn").onclick=function(){ map.zoomIn(); };
+document.getElementById("zoomOut").onclick=function(){ map.zoomOut(); };
+document.getElementById("fitBtn").onclick=fitAll;
+
+document.getElementById("locateBtn").onclick=async function(){
+  toast("در حال دریافت موقعیت دقیق گوشی…");
+  var loc = await getLocation(true);
+  if(loc){
+    state.currentLoc=loc;
+    updateMeMarker(loc);
+    map.setView([loc.lat,loc.lng], 17);
+    toast("موقعیت شما دریافت شد");
+  } else {
+    toast("خطا: دسترسی به GPS را بررسی کنید");
+  }
+};
+
+document.getElementById("geojsonCheckBtn").onclick=function(){
+  if(geojsonLayer){
+    var bounds = geojsonLayer.getBounds();
+    if(bounds.isValid()){
+      map.fitBounds(bounds.pad(0.1));
+      toast("لایه GeoJSON موجود است و روی آن زوم شد ✓");
+    } else {
+      toast("لایه GeoJSON بارگذاری شده اما عارضه مکان‌داری ندارد");
+    }
+  } else {
+    toast("هیچ لایه GeoJSON هنوز ادد نشده است");
+  }
+};
+
+document.getElementById("geojsonBtn").onclick=function(){ document.getElementById("geojsonInput").click(); };
+document.getElementById("geojsonInput").onchange=function(e){
+  var file = e.target.files[0];
+  if(!file) return;
+  var reader = new FileReader();
+  reader.onload = function(){
+    try{
+      var data = JSON.parse(reader.result);
+      addGeojsonLayer(data);
+      stSet("meta:customGeojson", reader.result);
+      toast("لایه GeoJSON با موفقیت اضافه شد");
+      if(geojsonLayer.getBounds().isValid()){
+        map.fitBounds(geojsonLayer.getBounds().pad(0.1));
+      }
+    }catch(err){ toast("فایل GeoJSON نامعتبر است"); }
+  };
+  reader.readAsText(file);
+  e.target.value = "";
+};
+
+/* ================= Counts / List ================= */
+function renderCounts(){
+  document.getElementById("cntParcel").textContent = state.parcels.length + " قطعه";
+  document.getElementById("cntStreet").textContent = state.streets.length + " معبر";
+  document.getElementById("tabParcel").textContent = "قطعات (" + state.parcels.length + ")";
+  document.getElementById("tabStreet").textContent = "معابر (" + state.streets.length + ")";
+}
+function timeAgo(ts){
+  var s = Math.floor((Date.now()-ts)/1000);
+  if(s<60) return "چند لحظه پیش";
+  if(s<3600) return Math.floor(s/60)+" دقیقه پیش";
+  if(s<86400) return Math.floor(s/3600)+" ساعت پیش";
+  return Math.floor(s/86400)+" روز پیش";
+}
+function renderList(){
+  var list = document.getElementById("list");
+  list.innerHTML="";
+  var isParcel = state.activeTab==="parcel";
+  var arr = isParcel ? state.parcels : state.streets;
+  if(arr.length===0){
+    list.innerHTML = '<div class="empty">هنوز رکوردی ثبت نشده.<br>با دکمه بالا شروع کنید.</div>';
+    return;
+  }
+  arr.forEach(function(r){
+    var div = document.createElement("div");
+    div.className = "rec";
+    var title, sub;
+    if(isParcel){
+      title = "نقشه " + (r.data.mapNumber||"—") + " · قطعه " + (r.data.parcelCode||"—");
+      var acts = FLOOR_KEYS.map(function(f){return r.data["act_"+f.k];}).filter(Boolean);
+      sub = acts.length ? acts.join("، ") : (r.data.scale||"");
+    } else {
+      title = "معبر " + (r.data.streetNumber||"—") + (r.data.name ? " · "+r.data.name : "");
+      sub = [r.data.functionType, r.data.hierarchy].filter(Boolean).join(" · ");
+    }
+    var photoCount = (r.data.photos && r.data.photos.length) ? " · 📷"+r.data.photos.length : "";
+    div.innerHTML =
+      '<div class="stripe '+(isParcel?"brick":"asphalt")+'"></div>' +
+      '<div class="body"><div class="title">'+escapeHtml(title)+'</div>' +
+      '<div class="sub">'+escapeHtml(sub||"")+'</div>' +
+      '<div class="meta">'+timeAgo(r.ts)+(r.loc?" · 📍":" · بدون موقعیت")+photoCount+'</div></div>' +
+      '<button class="del">✕</button>';
+    div.querySelector(".body").onclick = function(){ openForm(isParcel?"parcel":"street", r); };
+    div.querySelector(".del").onclick = function(ev){ ev.stopPropagation(); confirmDelete(isParcel?"parcel":"street", r); };
+    list.appendChild(div);
+  });
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"]/g, function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
+
+document.getElementById("tabParcel").onclick=function(){ state.activeTab="parcel"; updateTabs(); };
+document.getElementById("tabStreet").onclick=function(){ state.activeTab="street"; updateTabs(); };
+function updateTabs(){
+  document.getElementById("tabParcel").classList.toggle("active", state.activeTab==="parcel");
+  document.getElementById("tabStreet").classList.toggle("active", state.activeTab==="street");
+  renderList();
+}
+
+async function confirmDelete(type, rec){
+  if(!confirm("این رکورد حذف شود؟")) return;
+  await stDel(type+":"+rec.id);
+  var arr = type==="parcel" ? state.parcels : state.streets;
+  var idx = arr.findIndex(function(x){return x.id===rec.id;});
+  if(idx>-1) arr.splice(idx,1);
+  renderCounts(); renderList(); refreshMapMarkers();
+  toast("حذف شد");
+}
+
+/* ================= Form Sheet ================= */
+var sheetBg=document.getElementById("sheetBg"), sheet=document.getElementById("sheet");
+var sheetHead=document.getElementById("sheetHead"), sheetTitle=document.getElementById("sheetTitle");
+var sheetForm=document.getElementById("sheetForm"), saveBtn=document.getElementById("saveBtn");
+var locStatus=document.getElementById("locStatus");
+
+async function openForm(type, existing){
+  state.editing = existing ? {type:type, id:existing.id} : null;
+  state.formData = existing ? JSON.parse(JSON.stringify(existing.data)) : {};
+  state.formLoc = existing ? existing.loc : null;
+
+  sheetHead.className = "sheet-head " + (type==="parcel"?"brick":"asphalt");
+  saveBtn.className = "btn save " + (type==="parcel"?"brick":"asphalt");
+  sheetTitle.textContent = (existing?"ویرایش ":"") + (type==="parcel"?"قطعه":"معبر") + (existing?"":" جدید");
+
+  if(type==="parcel" && !existing){
+    if(!state.formData.mapNumber && state.lastMapNumber) state.formData.mapNumber = state.lastMapNumber;
+    if(!state.formData.parcelCode && state.lastParcelNumeric!=null) state.formData.parcelCode = String(state.lastParcelNumeric+1);
+  }
+
+  renderForm(type);
+  sheetBg.classList.add("open"); sheet.classList.add("open");
+
+  if(!existing){
+    locStatus.textContent = "📍 در حال دریافت موقعیت…";
+    var loc = await getLocation(true);
+    if(loc){
+      state.formLoc = loc; state.currentLoc = loc; updateMeMarker(loc);
+      locStatus.textContent = "📍 موقعیت ثبت شد (دقت ~" + Math.round(loc.acc) + "م)";
+    } else {
+      locStatus.textContent = "📍 موقعیت دریافت نشد — می‌توانید بدون آن ثبت کنید";
+    }
+  } else {
+    locStatus.textContent = existing.loc ? "📍 موقعیت ثبت‌شده موجود است" : "📍 بدون موقعیت";
+  }
+}
+
+document.getElementById("locRefresh").onclick = async function(){
+  locStatus.textContent = "📍 در حال دریافت موقعیت…";
+  var loc = await getLocation(true);
+  if(loc){ state.formLoc=loc; state.currentLoc=loc; updateMeMarker(loc); locStatus.textContent="📍 به‌روزرسانی شد (دقت ~"+Math.round(loc.acc)+"م)"; }
+  else toast("دریافت موقعیت ناموفق بود");
+};
+
+function renderForm(type){
+  var fields = type==="parcel" ? PARCEL_FIELDS : STREET_FIELDS;
+  sheetForm.innerHTML="";
+  fields.forEach(function(f){ sheetForm.appendChild(buildField(f, type)); });
+}
+
+function buildField(f, type){
+  var wrap = document.createElement("div"); wrap.className="field";
+  var label = document.createElement("label");
+  label.innerHTML = f.label + (f.required?' <span class="req">*</span>':"");
+  wrap.appendChild(label);
+
+  if(f.type==="text" || f.type==="number"){
+    var input = document.createElement("input");
+    input.type = f.type; input.inputMode = f.type==="number"?"numeric":"text";
+    input.value = state.formData[f.key] || "";
+    input.oninput = function(){ state.formData[f.key]=input.value; };
+    wrap.appendChild(input);
+  } else if(f.type==="checkbox"){
+    var chkLabel = document.createElement("label");
+    chkLabel.className = "checkbox-label";
+    var chk = document.createElement("input");
+    chk.type = "checkbox";
+    chk.checked = !!state.formData[f.key];
+    chk.onchange = function(){ state.formData[f.key] = chk.checked; };
+    chkLabel.appendChild(chk);
+    chkLabel.appendChild(document.createTextNode(f.label));
+    wrap.innerHTML = "";
+    wrap.appendChild(chkLabel);
+  } else if(f.type==="textarea"){
+    var ta = document.createElement("textarea");
+    ta.value = state.formData[f.key] || "";
+    ta.oninput = function(){ state.formData[f.key]=ta.value; };
+    wrap.appendChild(ta);
+  } else if(f.type==="chips"){
+    var chipsWrap = document.createElement("div"); chipsWrap.className="chips";
+    f.options.forEach(function(opt){
+      var b = document.createElement("button"); b.type="button";
+      var isActive = (state.formData[f.key] === opt);
+      b.className = isActive ? "chip chip-active" : "chip";
+      b.textContent = opt;
+      b.onclick = function(){
+        if (state.formData[f.key] === opt) {
+          delete state.formData[f.key];
+        } else {
+          state.formData[f.key] = opt;
+        }
+        Array.prototype.forEach.call(chipsWrap.children, function(c){ 
+          c.className = "chip"; 
+        });
+        if(state.formData[f.key] === opt){ 
+          b.className = "chip chip-active"; 
+        }
+      };
+      chipsWrap.appendChild(b);
+    });
+    wrap.appendChild(chipsWrap);
+  } else if(f.type==="floorActivity"){
+    var grid = document.createElement("div"); grid.className="floor-grid";
+    FLOOR_KEYS.forEach(function(fl){
+      var item = document.createElement("div"); item.className="floor-item";
+      var flLabel = document.createElement("span"); flLabel.className="fl"; flLabel.textContent=fl.label;
+      var inp = document.createElement("input"); inp.type="text";
+      var dataKey = "act_"+fl.k;
+      inp.value = state.formData[dataKey] || "";
+      var acList = document.createElement("div"); acList.className="ac-list";
+      inp.oninput = function(){
+        state.formData[dataKey] = inp.value;
+        renderSuggestions(acList, inp.value, function(word){
+          inp.value = word; state.formData[dataKey]=word; acList.classList.remove("open");
+        });
+      };
+      inp.onfocus = function(){ if(inp.value) renderSuggestions(acList, inp.value, function(word){ inp.value=word; state.formData[dataKey]=word; acList.classList.remove("open"); }); };
+      inp.onblur = function(){ setTimeout(function(){acList.classList.remove("open");}, 150); };
+      item.appendChild(flLabel); item.appendChild(inp); item.appendChild(acList);
+      grid.appendChild(item);
+    });
+    wrap.appendChild(grid);
+  } else if(f.type==="photo"){
+    if(!state.formData.photos) state.formData.photos = [];
+    var btn = document.createElement("button"); btn.type="button"; btn.className="photo-btn";
+    btn.textContent = "📷 گرفتن عکس با ثبت موقعیت";
+    var fileInput = document.createElement("input");
+    fileInput.type="file"; fileInput.accept="image/*"; fileInput.capture="environment"; fileInput.style.display="none";
+    var listDiv = document.createElement("div"); listDiv.className="photo-list";
+
+    function renderPhotoList(){
+      listDiv.innerHTML="";
+      state.formData.photos.forEach(function(p, idx){
+        var chip = document.createElement("div"); chip.className="photo-chip";
+        var locInfo = p.lat ? ` (${p.lat.toFixed(5)}, ${p.lng.toFixed(5)})` : "";
+        chip.innerHTML = '<span class="info">📎 '+escapeHtml(p.name)+' — '+p.takenAt+locInfo+'</span>';
+        var delBtn = document.createElement("button"); delBtn.type="button"; delBtn.textContent="✕";
+        delBtn.onclick = function(){ state.formData.photos.splice(idx,1); renderPhotoList(); };
+        chip.appendChild(delBtn);
+        listDiv.appendChild(chip);
+      });
+    }
+
+    fileInput.onchange = async function(e){
+      var file = e.target.files[0];
+      if(file){
+        toast("ثبت لوکیشن عکس...");
+        var photoLoc = await getLocation(true) || state.formLoc || state.currentLoc;
+        state.formData.photos.push({
+          name: file.name,
+          size: file.size,
+          takenAt: new Date().toLocaleTimeString("fa-IR"),
+          lat: photoLoc ? photoLoc.lat : null,
+          lng: photoLoc ? photoLoc.lng : null
+        });
+        renderPhotoList();
+      }
+      fileInput.value="";
+    };
+    btn.onclick = function(){ fileInput.click(); };
+    renderPhotoList();
+    var note = document.createElement("div"); note.className="photo-note";
+    note.textContent = "موقعیت جغرافیایی عکس‌ها استخراج شده و همراه اطلاعات در CSV ذخیره می‌شود.";
+    wrap.appendChild(btn); wrap.appendChild(fileInput); wrap.appendChild(listDiv); wrap.appendChild(note);
+  }
+  return wrap;
+}
+
+function renderSuggestions(listEl, query, onPick){
+  var q = (query||"").trim();
+  if(!q){ listEl.classList.remove("open"); return; }
+  var words = Object.keys(state.dict);
+  var starts = words.filter(function(w){return w.indexOf(q)===0;});
+  var contains = words.filter(function(w){return w.indexOf(q)>0;});
+  starts.sort(function(a,b){return state.dict[b]-state.dict[a];});
+  contains.sort(function(a,b){return state.dict[b]-state.dict[a];});
+  var results = starts.concat(contains).slice(0,6);
+  if(results.length===0){ listEl.classList.remove("open"); return; }
+  listEl.innerHTML="";
+  results.forEach(function(w){
+    var b=document.createElement("button"); b.type="button"; b.textContent=w;
+    b.onmousedown = function(e){ e.preventDefault(); onPick(w); };
+    listEl.appendChild(b);
+  });
+  listEl.classList.add("open");
+}
+
+function closeSheet(){ sheetBg.classList.remove("open"); sheet.classList.remove("open"); }
+document.getElementById("sheetClose").onclick = closeSheet;
+document.getElementById("cancelBtn").onclick = closeSheet;
+document.getElementById("addParcel").onclick = function(){ openForm("parcel", null); };
+document.getElementById("addStreet").onclick = function(){ openForm("street", null); };
+
+saveBtn.onclick = async function(){
+  var type = state.editing ? state.editing.type : (sheetHead.classList.contains("brick") ? "parcel" : "street");
+  var fields = type==="parcel" ? PARCEL_FIELDS : STREET_FIELDS;
+  var missing = fields.filter(function(f){ return f.required && !state.formData[f.key]; });
+  if(missing.length){ toast("لازم است: " + missing.map(function(f){return f.label;}).join("، ")); return; }
+
+  var id = state.editing ? state.editing.id : (Date.now()+"_"+Math.random().toString(36).slice(2,7));
+  var record = { id:id, ts: state.editing ? (findRecord(type,id)||{}).ts || Date.now() : Date.now(),
+                 loc: state.formLoc, data: JSON.parse(JSON.stringify(state.formData)) };
+
+  if(type==="parcel" && !state.editing){
+    var dup = state.parcels.some(function(r){ return r.data.mapNumber===record.data.mapNumber && r.data.parcelCode===record.data.parcelCode; });
+    if(dup) toast("توجه: قطعه‌ای با همین شماره نقشه و کد قطعه قبلاً ثبت شده");
+  }
+
+  await stSet(type+":"+id, record);
+
+  var arr = type==="parcel" ? state.parcels : state.streets;
+  var idx = arr.findIndex(function(x){return x.id===id;});
+  if(idx>-1) arr[idx]=record; else arr.unshift(record);
+
+  if(type==="parcel"){
+    state.lastMapNumber = record.data.mapNumber || state.lastMapNumber;
+    stSet("meta:lastMapNumber", state.lastMapNumber);
+    if(/^\d+$/.test(String(record.data.parcelCode||""))){
+      state.lastParcelNumeric = parseInt(record.data.parcelCode,10);
+      stSet("meta:lastParcelNumeric", state.lastParcelNumeric);
+    }
+    FLOOR_KEYS.forEach(function(fl){
+      var w = record.data["act_"+fl.k];
+      if(w){ w=w.trim(); if(w){ state.dict[w]=(state.dict[w]||0)+1; } }
+    });
+    stSet("meta:dict", state.dict);
+  }
+
+  state.activeTab = type;
+  updateTabs(); renderCounts(); refreshMapMarkers();
+  closeSheet();
+  toast("ثبت شد ✓");
+};
+
+function findRecord(type,id){
+  var arr = type==="parcel"?state.parcels:state.streets;
+  return arr.find(function(x){return x.id===id;});
+}
+
+/* ================= Settings & CSV Export ================= */
+var settingsBg=document.getElementById("settingsBg"), settingsSheet=document.getElementById("settingsSheet");
+document.getElementById("menuBtn").onclick=function(){ settingsBg.classList.add("open"); settingsSheet.classList.add("open"); };
+document.getElementById("settingsClose").onclick=function(){ settingsBg.classList.remove("open"); settingsSheet.classList.remove("open"); };
+settingsBg.onclick=function(){ settingsBg.classList.remove("open"); settingsSheet.classList.remove("open"); };
+
+function downloadCsv(filename, rows){
+  var csv = rows.map(function(row){
+    return row.map(function(cell){
+      var s = (cell===undefined||cell===null) ? "" : String(cell);
+      if(s.indexOf(",")>-1 || s.indexOf('"')>-1 || s.indexOf("\n")>-1){ s = '"'+s.replace(/"/g,'""')+'"'; }
+      return s;
+    }).join(",");
+  }).join("\n");
+  var blob = new Blob(["\uFEFF"+csv], {type:"text/csv;charset=utf-8;"});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href=url; a.download=filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+document.getElementById("exportParcelCsv").onclick=function(){
+  if(state.parcels.length===0){ toast("رکوردی برای خروجی وجود ندارد"); return; }
+  var header = ["شماره نقشه","کد قطعه","دارای زیرزمین","تعداد طبقات","تعداد واحد مسکونی",
+    "فعالیت زیرزمین","فعالیت همکف","فعالیت طبقه اول","فعالیت طبقه دوم","فعالیت طبقه سوم","فعالیت بالاتر",
+    "مقیاس عملکرد","دارای بنای","قدمت","کیفیت","سازه","نما","مالکیت","پیلوت","تعداد عکس","مختصات عکس‌ها","توضیحات","عرض جغرافیایی","طول جغرافیایی","تاریخ ثبت"];
+  var rows=[header];
+  state.parcels.forEach(function(r){
+    var d=r.data;
+    var photoCoords = (d.photos || []).map(p => p.lat ? `${p.lat}:${p.lng}` : "").filter(Boolean).join(" | ");
+    rows.push([d.mapNumber,d.parcelCode, d.hasBasement ? "بله" : "خیر", d.floors,d.units,
+      d.act_basement,d.act_ground,d.act_f1,d.act_f2,d.act_f3,d.act_upper,
+      d.scale,d.buildingType,d.age,d.quality,d.structure,d.facade,d.ownership,d.pilot,
+      (d.photos?d.photos.length:0), photoCoords, d.notes,
+      r.loc?r.loc.lat:"", r.loc?r.loc.lng:"", new Date(r.ts).toLocaleString("fa-IR")]);
+  });
+  downloadCsv("قطعات.csv", rows);
+};
+
+document.getElementById("exportStreetCsv").onclick=function(){
+  if(state.streets.length===0){ toast("رکوردی برای خروجی وجود ندارد"); return; }
+  var header=["شماره معبر","نام","نوع عملکرد","سلسله‌مراتب","وضعیت پوشش","جهت حرکت","وضعیت",
+    "عرض (متر)","تعداد خط","مرز سواره‌رو و پیاده‌رو","تعداد عکس","مختصات عکس‌ها","توضیحات","عرض جغرافیایی","طول جغرافیایی","تاریخ ثبت"];
+  var rows=[header];
+  state.streets.forEach(function(r){
+    var d=r.data;
+    var photoCoords = (d.photos || []).map(p => p.lat ? `${p.lat}:${p.lng}` : "").filter(Boolean).join(" | ");
+    rows.push([d.streetNumber,d.name,d.functionType,d.hierarchy,d.coverage,d.direction,d.oneway,
+      d.width,d.lanes,d.border,(d.photos?d.photos.length:0), photoCoords, d.notes, r.loc?r.loc.lat:"", r.loc?r.loc.lng:"", new Date(r.ts).toLocaleString("fa-IR")]);
+  });
+  downloadCsv("معابر.csv", rows);
+};
+
+document.getElementById("clearAllBtn").onclick=async function(){
+  if(!confirm("همه اطلاعات ذخیره‌شده روی این دستگاه پاک شود؟ این کار قابل بازگشت نیست.")) return;
+  if(!confirm("مطمئن هستید؟ این آخرین هشدار است.")) return;
+  var pKeys = await stListPrefix("parcel:"); var sKeys = await stListPrefix("street:");
+  await Promise.all(pKeys.concat(sKeys).map(function(k){return stDel(k);}));
+  state.parcels=[]; state.streets=[];
+  renderCounts(); renderList(); refreshMapMarkers();
+  settingsBg.classList.remove("open"); settingsSheet.classList.remove("open");
+  toast("همه اطلاعات پاک شد");
+};
+
+/* ================= Init ================= */
+loadAll().then(async function(){
+  var loc = await getLocation(false);
+  if(loc){ state.currentLoc=loc; updateMeMarker(loc); }
+});
+})();
+</script>
+</body>
+</html>
